@@ -66,6 +66,9 @@ jobs:
           if ($code -eq 0) { throw "probe passed on ace-v1.3: it cannot detect drift" }
           if (-not ($out -match "FAIL: thread A's reply moved the stored folder")) { throw "ace-v1.3 failed for another reason" }
           "ace-v1.3 drifted on Windows, as expected: the probe can fail here"
+          # GitHub appends "exit $LASTEXITCODE" to pwsh steps; the probe's expected
+          # exit 1 would fail this step after every check above has passed.
+          exit 0
 
       - name: ace-v1.4 (this commit), the Step H install
         run: |
