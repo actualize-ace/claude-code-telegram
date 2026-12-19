@@ -402,11 +402,6 @@ async def handle_text_message(
             # Update session ID
             context.user_data["claude_session_id"] = claude_response.session_id
 
-            # Check if Claude changed the working directory and update our tracking
-            _update_working_directory_from_claude_response(
-                claude_response, context, settings, user_id
-            )
-
             # Log interaction to storage
             if storage:
                 try:
@@ -823,11 +818,6 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             # Update session ID
             context.user_data["claude_session_id"] = claude_response.session_id
 
-            # Check if Claude changed the working directory and update our tracking
-            _update_working_directory_from_claude_response(
-                claude_response, context, settings, user_id
-            )
-
             # Format and send response
             from ..utils.formatting import ResponseFormatter
 
@@ -1076,10 +1066,6 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             )
 
             context.user_data["claude_session_id"] = claude_response.session_id
-
-            _update_working_directory_from_claude_response(
-                claude_response, context, settings, user_id
-            )
 
             from ..utils.formatting import ResponseFormatter
 
