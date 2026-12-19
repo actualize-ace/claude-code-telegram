@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [ace-v1.4] - 2026-12-19
+
+ACE fork release, cut from ace-v1.3 with only the changes below.
+
+### Fixed
+- **The working folder no longer follows Claude's replies.** A reply that merely showed a command such as `cd Domains/some/folder`, or a line like `Working directory: x`, used to move the bot's working folder for every thread, and the move survived restarts. Nothing reads replies for folder changes any more, on any path (agentic and classic; text, documents, photos and voice).
+
+### Added
+- **`PIN_WORKING_DIRECTORY`** (default `false`). ACE members add this line to the bot's `.env`:
+
+  ```
+  PIN_WORKING_DIRECTORY=true
+  ```
+
+  With it, every thread runs from `APPROVED_DIRECTORY` (the vault root). In agentic mode, `/repo <name>` and the folder buttons reply that the bot keeps every chat at the vault root and change nothing. A folder already stuck elsewhere from ace-v1.3 is reset to the root on the next message, and every thread then starts a new session, once. A stored folder that is the root under another spelling keeps its sessions. Applies when `ENABLE_PROJECT_THREADS=false`, as ACE installs run. Classic-mode `/cd` is not refused: the folder it picks is reset on the next message, and every thread starts a new session. With the setting off, `/repo` and the folder buttons work as before.
+
 ## [1.6.0] - 2026-03-30
 
 ### Added

@@ -337,6 +337,15 @@ class Settings(BaseSettings):
         False,
         description="Enable strict routing by Telegram forum project threads",
     )
+    pin_working_directory: bool = Field(
+        False,
+        description=(
+            "Keep every chat at the approved directory: /repo and the folder "
+            "buttons refuse to switch, and a folder left elsewhere is reset to "
+            "the approved directory (with every thread starting a new session) "
+            "on the next message. Applies when project threads are off."
+        ),
+    )
     project_threads_mode: Literal["private", "group"] = Field(
         "private",
         description="Project thread mode: private chat topics or group forum topics",

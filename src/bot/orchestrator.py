@@ -6,6 +6,7 @@ classic mode, delegates to existing full-featured handlers.
 """
 
 import asyncio
+import os
 import re
 import time
 from dataclasses import dataclass, field
@@ -164,6 +165,8 @@ class MessageOrchestrator:
                     return
             else:
                 self._load_thread_session(update, context, message_thread_id)
+                if self.settings.pin_working_directory:
+                    self._pin_working_directory(context)
 
             try:
                 await handler(update, context)
@@ -245,6 +248,53 @@ class MessageOrchestrator:
         buckets[key] = {
             f: context.user_data.get(f) for f in self._THREAD_SCOPED_FIELDS
         }
+
+    # ─── PIN_WORKING_DIRECTORY ───────────────────────────────────────────
+    # The working folder is shared by every thread. With the pin on, every
+    # update runs from the approved directory. A folder stored elsewhere (by
+    # /repo, a folder button, or ace-v1.3's reply scan) is put back, and since
+    # the bot does not record which folder a session was made in, every
+    # thread then starts a new session. A stored folder that is the root under
+    # another spelling (ace-v1.3 stored lowercased paths) is the same folder,
+    # so it keeps its sessions: folders are compared, never their spellings.
+
+    _PIN_REFUSAL = (
+        "This bot keeps every chat at your vault root. "
+        "Name the folder in your message and ACE will work in it from there."
+    )
+
+    def _pin_working_directory(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        root = self.settings.approved_directory
+        stored = context.user_data.get("current_directory")
+        context.user_data["current_directory"] = root
+        if stored is None or self._is_same_folder(stored, root):
+            return
+
+        logger.info(
+            "Working folder was outside the vault root; reset it and started "
+            "every thread fresh",
+            stored=str(stored),
+            root=str(root),
+        )
+        buckets = context.user_data.get(self._THREAD_SESSIONS_KEY) or {}
+        for bucket in buckets.values():
+            if isinstance(bucket, dict):
+                bucket["claude_session_id"] = None
+                bucket["force_new_session"] = True
+        context.user_data["claude_session_id"] = None
+        context.user_data["force_new_session"] = True
+
+    @staticmethod
+    def _is_same_folder(stored: Any, root: Path) -> bool:
+        """True when stored is the root folder; a folder that is gone is not."""
+        # An exact match can only ever answer "same", so a moment when the root
+        # cannot be read never wipes every thread's session.
+        if str(stored) == str(root):
+            return True
+        try:
+            return os.path.samefile(stored, root)
+        except (OSError, TypeError, ValueError):
+            return False
 
     async def _apply_thread_routing_context(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
@@ -1678,6 +1728,10 @@ class MessageOrchestrator:
         current_dir = context.user_data.get("current_directory", base)
 
         if args:
+            if self.settings.pin_working_directory:
+                await update.message.reply_text(self._PIN_REFUSAL)
+                return
+
             # Switch to named repo
             target_name = args[0]
             target_path = base / target_name
@@ -1798,6 +1852,10 @@ class MessageOrchestrator:
         """Handle cd: callbacks — switch directory and resume session if available."""
         query = update.callback_query
         await query.answer()
+
+        if self.settings.pin_working_directory:
+            await query.edit_message_text(self._PIN_REFUSAL)
+            return
 
         data = query.data
         _, project_name = data.split(":", 1)
