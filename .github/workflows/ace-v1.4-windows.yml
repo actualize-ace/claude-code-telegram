@@ -1,0 +1,106 @@
+name: ace-v1.4 on Windows
+
+# Test branch only; never merged into ace. Installs ace-v1.3 and this commit the
+# way Step H does, then drives the installed bot's real orchestrator (Claude
+# stubbed) against a vault whose folder name has a space in it, with
+# PIN_WORKING_DIRECTORY=true. Contract criterion 8,
+# docs/plans/2026-12-18-folder-drift-contract.md.
+on:
+  push:
+    branches: [test/ace-v1.4-windows]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The code under test is the release commit's code
+        # RELEASE_SHA is the head of release/ace-v1.4 this branch was cut from;
+        # it is in this branch's history, so no push of the release is needed.
+        env:
+          RELEASE_SHA: b8d904b2172b790c6f655488bfe827d67b79c008
+        run: |
+          git diff --stat $env:RELEASE_SHA HEAD -- src pyproject.toml
+          git diff --quiet $env:RELEASE_SHA HEAD -- src pyproject.toml
+          if ($LASTEXITCODE -ne 0) { throw "src differs from release commit $env:RELEASE_SHA" }
+          "tested sha ${{ github.sha }}: src and pyproject.toml match release commit $env:RELEASE_SHA"
+
+      - name: uv, official installer
+        run: |
+          powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+          $bin = Join-Path $env:USERPROFILE ".local\bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $bin "uv.exe") --version
+
+      - name: Folder pin unit tests, on Windows
+        run: |
+          uv venv -p 3.12 .venv-test
+          $env:VIRTUAL_ENV = (Resolve-Path .venv-test).Path
+          uv pip install -e . "pytest>=8.4,<9" "pytest-asyncio>=1.0,<2" "pytest-mock>=3.14" "pytest-cov>=6.1,<7"
+          .venv-test\Scripts\python.exe -m pytest tests/unit/test_bot/test_folder_pin.py -v -p no:cacheprovider --no-cov
+
+      - name: The rest of the bot's unit tests, on Windows (information only)
+        continue-on-error: true
+        run: |
+          .venv-test\Scripts\python.exe -m pytest tests/unit/test_bot -q -p no:cacheprovider --no-cov
+
+      - name: ace-v1.3, the Step H install, then the drift replay (must fail on the drift)
+        timeout-minutes: 10
+        run: |
+          uv tool install --force "claude-code-telegram @ git+https://github.com/actualize-ace/claude-code-telegram@ace-v1.3"
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.3 install failed" }
+          $py = Join-Path $env:APPDATA "uv\tools\claude-code-telegram\Scripts\python.exe"
+          $out = (& $py scripts/folder_pin_probe.py fresh | Out-String)
+          $code = $LASTEXITCODE
+          $out
+          if ($code -eq 0) { throw "probe passed on ace-v1.3: it cannot detect drift" }
+          if (-not ($out -match "FAIL: thread A's reply moved the stored folder")) { throw "ace-v1.3 failed for another reason" }
+          "ace-v1.3 drifted on Windows, as expected: the probe can fail here"
+
+      - name: ace-v1.4 (this commit), the Step H install
+        run: |
+          uv tool install --force "claude-code-telegram @ git+https://github.com/actualize-ace/claude-code-telegram@${{ github.sha }}"
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.4 install failed" }
+          uv tool list
+
+      - name: Run 1, thread A's reply names a folder, thread B, restart, thread B
+        timeout-minutes: 10
+        run: |
+          $py = Join-Path $env:APPDATA "uv\tools\claude-code-telegram\Scripts\python.exe"
+          $out = (& $py scripts/folder_pin_probe.py fresh | Out-String)
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) { throw "probe exited $code" }
+          if (-not ($out -match "installed package: .*uv\\tools\\claude-code-telegram\\")) { throw "probe did not run the installed copy" }
+          if (-not ($out -match "enable_project_threads=False")) { throw "project threads not off" }
+          if (-not ($out -match "RESULT fresh")) { throw "no result line" }
+
+      - name: Run 2, stored folder is the root under another spelling (lowercased)
+        timeout-minutes: 10
+        run: |
+          $py = Join-Path $env:APPDATA "uv\tools\claude-code-telegram\Scripts\python.exe"
+          $out = (& $py scripts/folder_pin_probe.py lowercased | Out-String)
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) { throw "probe exited $code" }
+          if (-not ($out -match "RESULT lowercased")) { throw "no result line" }
+
+      - name: Run 3, stored folder is a real subfolder
+        timeout-minutes: 10
+        run: |
+          $py = Join-Path $env:APPDATA "uv\tools\claude-code-telegram\Scripts\python.exe"
+          $out = (& $py scripts/folder_pin_probe.py subfolder | Out-String)
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0) { throw "probe exited $code" }
+          if (-not ($out -match "RESULT subfolder")) { throw "no result line" }
