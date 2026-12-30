@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [ace-v1.5] - 2026-12-30
+
+ACE fork release, cut from ace-v1.4 with only the changes below.
+
+### Fixed
+- **The bot no longer writes its Telegram key to its log.** Telegram puts the key in every request address, and the bot logged that address on every poll, in normal and `--debug` mode. Those lines are gone. In the bot's other log lines, anything shaped like a bot key is written as `[bot key hidden]`, including in the error shown when Telegram refuses a key. Errors about missing or wrong settings no longer quote the values, which could include part of the key.
+
+  Logs written by earlier versions still hold the key. After updating, get a new key from BotFather if anyone else could have read the old log.
+
 ## [ace-v1.4] - 2026-12-19
 
 ACE fork release, cut from ace-v1.3 with only the changes below.

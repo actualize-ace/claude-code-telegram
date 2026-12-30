@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import logging
+import re
 import signal
 import sys
 from pathlib import Path
@@ -38,17 +39,30 @@ from src.security.validators import SecurityValidator
 from src.storage.facade import Storage
 from src.storage.session_storage import SQLiteSessionStorage
 
+# A Telegram bot key: the bot's numeric id, a colon, then a long secret. The
+# colon is %3A in the addresses files are downloaded from.
+_BOT_KEY = re.compile(r"\d{6,}(?::|%3[Aa])[A-Za-z0-9_-]{30,}")
+
+
+class _BotKeyHidingFormatter(logging.Formatter):
+    """Hide bot keys in every finished line, tracebacks included."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return _BOT_KEY.sub("[bot key hidden]", super().format(record))
+
 
 def setup_logging(debug: bool = False) -> None:
     """Configure structured logging."""
     level = logging.DEBUG if debug else logging.INFO
 
     # Configure standard logging
-    logging.basicConfig(
-        level=level,
-        format="%(message)s",
-        stream=sys.stdout,
-    )
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(_BotKeyHidingFormatter("%(message)s"))
+    logging.basicConfig(level=level, handlers=[handler])
+
+    # Telegram puts the bot key in every request URL, and httpx logs that URL
+    # on every poll. The formatter hides the key; this drops the line itself.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     # Configure structlog
     structlog.configure(
