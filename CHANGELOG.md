@@ -16,6 +16,9 @@ ACE fork release, cut from ace-v1.4 with only the changes below.
 
   Logs written by earlier versions still hold the key. After updating, get a new key from BotFather if anyone else could have read the old log.
 
+### Changed
+- **The bot reports which ACE build it is.** `claude-telegram-bot --version` and the start line in the log now say `1.6.0+ace.1.5`: the original project's version, then the ACE one. `ace-v1` to `ace-v1.4` all said `1.6.0`. Run before tagging, `scripts/check_ace_tag.py` refuses a tag that does not match.
+
 ## [ace-v1.4] - 2026-12-19
 
 ACE fork release, cut from ace-v1.3 with only the changes below.
