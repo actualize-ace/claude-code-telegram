@@ -1,0 +1,70 @@
+name: ace-v1.5 on Windows
+
+# Test branch only; never merged. On a clean Windows machine: installs ace-v1.4,
+# then ace-v1.5 over it from the published tag, the way a member updates, and
+# runs the installed claude-telegram-bot.exe from a run-bot.bat that appends to
+# bot.log. Telegram is played by scripts/fake_telegram; the key is made up.
+on:
+  push:
+    branches: [test/ace-v1.5-windows]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: uv, official installer
+        run: |
+          powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+          $bin = Join-Path $env:USERPROFILE ".local\bin"
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & (Join-Path $bin "uv.exe") --version
+
+      - name: ace-v1.4 writes the key to its log (the check must be able to fail)
+        run: |
+          uv tool install --force "claude-code-telegram @ git+https://github.com/actualize-ace/claude-code-telegram@ace-v1.4"
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.4 install failed" }
+          $exe = Join-Path $env:USERPROFILE ".local\bin\claude-telegram-bot.exe"
+          python scripts/bot_key_probe.py $exe leaks
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.4 did not leak as expected" }
+
+      - name: ace-v1.5 from its published tag, over ace-v1.4
+        run: |
+          uv tool install --force "claude-code-telegram @ git+https://github.com/actualize-ace/claude-code-telegram@ace-v1.5"
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.5 install failed" }
+          $exe = Join-Path $env:USERPROFILE ".local\bin\claude-telegram-bot.exe"
+          & $exe --version
+          $info = Get-ChildItem (Join-Path $env:APPDATA "uv\tools\claude-code-telegram") -Recurse -Filter direct_url.json |
+            Where-Object { $_.FullName -match "claude_code_telegram" } | Get-Content -Raw
+          $info
+          if ($info -notmatch "b18c9b9760146d6c70dbfb969c4823e60d0b051d") { throw "not the ace-v1.5 commit" }
+
+      - name: ace-v1.5 keeps the key out of its log
+        run: |
+          $exe = Join-Path $env:USERPROFILE ".local\bin\claude-telegram-bot.exe"
+          python scripts/bot_key_probe.py $exe hides
+          if ($LASTEXITCODE -ne 0) { throw "ace-v1.5 failed the key check" }
+
+      - name: ace-v1.5 still keeps every chat at the vault root
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          $py = Join-Path $env:APPDATA "uv\tools\claude-code-telegram\Scripts\python.exe"
+          foreach ($mode in "fresh", "lowercased", "subfolder") {
+            $out = (& $py scripts/folder_pin_probe.py $mode | Out-String)
+            $code = $LASTEXITCODE
+            $out
+            if ($code -ne 0) { throw "folder probe $mode exited $code" }
+            if ($out -notmatch "RESULT $mode") { throw "no result line for $mode" }
+          }
